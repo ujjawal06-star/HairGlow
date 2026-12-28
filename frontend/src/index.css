@@ -1,0 +1,103 @@
+/* Natural, unblocked smooth scrolling */
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 84px;
+  height: auto;
+  overflow-y: auto;
+}
+
+body {
+  height: auto;
+  min-height: 100vh;
+  overflow-y: visible;
+  overflow-x: clip;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Keep hero overlay contained inside the hero banner so it never blocks scrolling or clicks */
+.hero-wrap {
+  position: relative !important;
+  overflow: hidden;
+}
+
+.hero-wrap .overlay {
+  pointer-events: none;
+}
+
+/* Smooth anchor offsets */
+section[id],
+#appointment-section,
+#pricing-section {
+  scroll-margin-top: 84px;
+}
+
+/* Gentle transitions for interactive elements */
+.btn,
+.nav-link,
+.pricing-entry,
+.project,
+.team,
+.blog-entry,
+.list-group-item,
+.form-control {
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    color 0.25s ease,
+    opacity 0.25s ease;
+}
+
+.pricing-entry:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.08);
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+/* Touch-friendly horizontal scroll containers */
+.carousel-team,
+.carousel-testimony {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Soft fade-in on page switch (opacity only so fixed nav/scrolling are never trapped) */
+@keyframes pageSoftFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.page-smooth-enter {
+  animation: pageSoftFade 0.28s ease-out;
+}
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .page-smooth-enter {
+    animation: none;
+  }
+
+  .btn,
+  .nav-link,
+  .pricing-entry,
+  .project,
+  .team,
+  .blog-entry,
+  .list-group-item,
+  .form-control {
+    transition: none;
+  }
+}
