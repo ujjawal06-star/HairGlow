@@ -1,58 +1,61 @@
 import React from "react";
 import Navbar from "../components/Navbar";
-import { Link } from "react-router-dom";
 import Footer from "../components/Footer";
 import Poster from "../components/Poster";
 import Artist from "../components/Artist";
 import Hair from "../components/Hair";
 import Customer from "../components/Customer";
+import { Link } from "react-router-dom";
+
 function About() {
   return (
     <>
       <Navbar about="active" />
-      <Poster head="About us" />
-      <section className="ftco-section ftco-no-pb ftco-no-pt">
+      <Poster head="About Us" />
+      <section className="ftco-section ftco-no-pb ftco-no-pt bg-white">
         <div className="container">
           <div className="row">
             <div className="col-md-6 d-flex">
               <div
-                className="p-md-5 img img-2 d-flex justify-content-center align-items-center"
-                style={{ backgroundImage: "url(images/bg-2.jpg)" }}
-              >
-                <Link
-                  to="https://vimeo.com/45830194"
-                  className="icon popup-vimeo d-flex justify-content-center align-items-center"
-                >
-                  <span className="icon-play" />
-                </Link>
-              </div>
+                className="p-md-5 img img-2 d-flex justify-content-center align-items-center w-100"
+                style={{
+                  backgroundImage: "url(/images/hero-luxury.jpg)",
+                  minHeight: "380px",
+                }}
+              />
             </div>
-            <div className="col-md-6 py-md-5 pb-5 wrap-about pb-md-5 ">
-              <div className="heading-section mb-4 mt-md-5">
-                <span className="subheading">About Us</span>
-                <h2 className="mb-4">Welcome To HairGlow A Hair Salon</h2>
+            <div className="col-md-6 py-md-5 pb-5 wrap-about">
+              <div className="heading-section mb-4 mt-md-4">
+                <span className="subheading">Our Story</span>
+                <h2 className="mb-3">Beauty Care Built Around Your Time</h2>
               </div>
-              <div className="pb-md-5">
+              <div className="pb-md-3">
                 <p>
-                  But nothing the copy said could convince her and so it didn’t
-                  take long until a few insidious Copy Writers ambushed her,
-                  made her drunk with Longe and Parole and dragged her into
-                  their agency, where they abused her for their.
+                  HairGlow began in Jaipur with one simple frustration: booking
+                  a good salon visit took too many phone calls, unclear pricing,
+                  and long waits in the lobby.
                 </p>
                 <p>
-                  Far far away, behind the word mountains, far from the
-                  countries Vokalia and Consonantia, there live the blind texts.
-                  Separated they live in Bookmarksgrove right at the coast of
-                  the Semantics, a large language ocean.
+                  We combined skilled stylists and skin-safe products with a{" "}
+                  <strong>style-first smart booking flow</strong> — discover the
+                  look you want, match with the right specialist, see live open
+                  slots, and manage your booking anytime with your reference
+                  code.
                 </p>
+                <Link
+                  to="/contact#appointment-section"
+                  className="btn btn-primary px-4 py-3 mt-2"
+                >
+                  Book Your Visit
+                </Link>
               </div>
             </div>
           </div>
         </div>
       </section>
-      <Artist/>
-      <Hair/>
-      <Customer/>
+      <Artist />
+      <Hair />
+      <Customer />
       <Footer />
     </>
   );

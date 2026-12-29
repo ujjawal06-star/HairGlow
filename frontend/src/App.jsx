@@ -6,6 +6,7 @@ import Gallery from "./pages/Gallery";
 import About from "./pages/About";
 import Blog from "./pages/Blog";
 import Contact from "./pages/Contact";
+import Admin from "./pages/Admin";
 import ScrollToTop from "./components/ScrollToTop";
 
 function SmoothRoutes() {
@@ -19,6 +20,7 @@ function SmoothRoutes() {
         <Route path="/about" element={<About />} />
         <Route path="/blog" element={<Blog />} />
         <Route path="/contact" element={<Contact />} />
+        <Route path="/admin" element={<Admin />} />
         <Route path="*" element={<Index />} />
       </Routes>
     </div>

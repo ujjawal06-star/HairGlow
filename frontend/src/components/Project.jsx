@@ -1,27 +1,40 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
-function Project(props) {
+function Project({ img, shead, head, service, stylist }) {
+  const navigate = useNavigate();
+
+  const handleBookLook = () => {
+    const params = new URLSearchParams();
+    if (service) params.set("service", service);
+    if (stylist) params.set("stylist", stylist);
+
+    const appointmentEl = document.getElementById("appointment-section");
+    if (appointmentEl) {
+      navigate(`?${params.toString()}`, { replace: true });
+      appointmentEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      navigate(`/contact?${params.toString()}#appointment-section`);
+    }
+  };
+
   return (
-    <>
-      <div className="col-md-6 col-lg-3 ">
-        <div className="project">
-          <img src={props.img} className="img-fluid" alt="Colorlib Template" />
-          <div className="text">
-            <span>{props.shead}</span>
-            <h3>
-              <Link to="project.html">{props.head}</Link>
-            </h3>
-          </div>
-          <Link
-            to={props.img}
-            className="icon image-popup d-flex justify-content-center align-items-center"
+    <div className="col-md-6 col-lg-3">
+      <div className="project">
+        <img src={img} className="img-fluid" alt={`${head} by HairGlow`} />
+        <div className="text">
+          <span>{shead}</span>
+          <h3>{head}</h3>
+          <button
+            type="button"
+            onClick={handleBookLook}
+            className="btn btn-primary hg-book-look-btn"
           >
-            <span className="icon-expand" />
-          </Link>
+            Book This Look
+          </button>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 

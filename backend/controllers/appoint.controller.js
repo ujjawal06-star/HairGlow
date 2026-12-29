@@ -22,6 +22,7 @@ const sanitizeAppointmentForUser = (doc) => ({
   bookingCode: doc.bookingCode,
   name: doc.name,
   service: doc.service,
+  stylist: doc.stylist || "Any Available Stylist",
   date: doc.date,
   time: doc.time,
   status: doc.status,
@@ -36,6 +37,7 @@ const createAppointment = async (req, res) => {
     const date = (req.body?.date || "").trim();
     const time = (req.body?.time || "").trim();
     const service = (req.body?.service || "").trim();
+    const stylist = (req.body?.stylist || "Any Available Stylist").trim() || "Any Available Stylist";
     const phone = (req.body?.phone || "").trim();
     const message = (req.body?.message || "").trim();
 
@@ -80,16 +82,25 @@ const createAppointment = async (req, res) => {
       });
     }
 
-    const existingBooking = await Appointment.findOne({
+    const conflictFilter = {
       date,
       time,
       status: { $ne: "cancelled" },
-    });
+    };
+    if (stylist !== "Any Available Stylist") {
+      conflictFilter.$or = [
+        { stylist },
+        { stylist: "Any Available Stylist" },
+      ];
+    }
+    const existingBooking = await Appointment.findOne(conflictFilter);
 
     if (existingBooking) {
+      const targetLabel =
+        stylist !== "Any Available Stylist" ? ` with ${stylist}` : "";
       return res.status(409).json({
         status: false,
-        message: `The ${time} slot on ${date} is already booked. Please select another time slot.`,
+        message: `The ${time} slot on ${date}${targetLabel} is already booked. Please select another time slot.`,
         data: null,
       });
     }
@@ -106,6 +117,7 @@ const createAppointment = async (req, res) => {
       date,
       time,
       service,
+      stylist,
       phone,
       message,
       status: "pending",
@@ -130,6 +142,7 @@ const createAppointment = async (req, res) => {
 const getBookedSlots = async (req, res) => {
   try {
     const date = (req.query?.date || "").trim();
+    const stylist = (req.query?.stylist || "").trim();
     if (!DATE_REGEX.test(date)) {
       return res.status(400).json({
         status: false,
@@ -138,17 +151,19 @@ const getBookedSlots = async (req, res) => {
       });
     }
 
-    const bookings = await Appointment.find(
-      { date, status: { $ne: "cancelled" } },
-      { time: 1, _id: 0 }
-    ).lean();
+    const filter = { date, status: { $ne: "cancelled" } };
+    if (stylist && stylist !== "Any Available Stylist") {
+      filter.$or = [{ stylist }, { stylist: "Any Available Stylist" }];
+    }
 
-    const bookedSlots = bookings.map((b) => b.time);
+    const bookings = await Appointment.find(filter, { time: 1, _id: 0 }).lean();
+
+    const bookedSlots = Array.from(new Set(bookings.map((b) => b.time)));
 
     return res.status(200).json({
       status: true,
       message: "Booked slots fetched successfully.",
-      data: { date, bookedSlots },
+      data: { date, stylist: stylist || "Any Available Stylist", bookedSlots },
     });
   } catch (err) {
     return res.status(500).json({
@@ -288,15 +303,46 @@ const getAllAppointments = async (req, res) => {
     if (req.query?.date && DATE_REGEX.test(req.query.date)) {
       filter.date = req.query.date;
     }
+    if (req.query?.stylist && req.query.stylist.trim()) {
+      filter.stylist = req.query.stylist.trim();
+    }
+    if (req.query?.search && req.query.search.trim()) {
+      const escaped = req.query.search
+        .trim()
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(escaped, "i");
+      filter.$or = [
+        { name: regex },
+        { email: regex },
+        { phone: regex },
+        { bookingCode: regex },
+        { service: regex },
+        { stylist: regex },
+      ];
+    }
 
     const appointments = await Appointment.find(filter)
-      .sort({ date: 1, time: 1, createdAt: -1 })
+      .sort({ date: -1, time: 1, createdAt: -1 })
       .lean();
+
+    const todayStr = getTodayDateString();
+    const allForStats = await Appointment.find({}, { status: 1, date: 1, _id: 0 }).lean();
+    const summary = {
+      total: allForStats.length,
+      today: allForStats.filter(
+        (a) => a.date === todayStr && a.status !== "cancelled"
+      ).length,
+      pending: allForStats.filter((a) => a.status === "pending").length,
+      confirmed: allForStats.filter((a) => a.status === "confirmed").length,
+      completed: allForStats.filter((a) => a.status === "completed").length,
+      cancelled: allForStats.filter((a) => a.status === "cancelled").length,
+    };
 
     return res.status(200).json({
       status: true,
       message: "Appointments fetched successfully.",
       data: appointments,
+      summary,
     });
   } catch (err) {
     return res.status(500).json({
