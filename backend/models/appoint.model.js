@@ -28,6 +28,11 @@ const appointmentSchema = new Schema(
       required: [true, "Please select a service"],
       trim: true,
     },
+    stylist: {
+      type: String,
+      default: "Any Available Stylist",
+      trim: true,
+    },
     phone: {
       type: String,
       required: [true, "Phone number is required"],
@@ -52,7 +57,7 @@ const appointmentSchema = new Schema(
   { timestamps: true }
 );
 
-appointmentSchema.index({ date: 1, time: 1 });
+appointmentSchema.index({ date: 1, time: 1, stylist: 1 });
 
 const Appointment = model("Appointment", appointmentSchema);
 export { Appointment };

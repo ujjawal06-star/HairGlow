@@ -6,7 +6,7 @@ function Poster(props) {
     <>
       <section
         className="hero-wrap hero-wrap-2"
-        style={{ backgroundImage: 'url("images/bg-1.jpg")' }}
+        style={{ backgroundImage: 'url("/images/hero-luxury.jpg")' }}
         data-stellar-background-ratio="0.5"
       >
         <div className="overlay" />

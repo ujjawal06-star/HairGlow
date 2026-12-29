@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import Input from "./Input";
 import {
@@ -8,6 +8,7 @@ import {
   fetchProducts,
   lookupAppointments,
 } from "../api/client";
+import { STYLISTS } from "../data/salonData";
 
 const DEFAULT_SERVICES = [
   "Professional Makeup",
@@ -15,6 +16,8 @@ const DEFAULT_SERVICES = [
   "Body Treatment",
   "Haircut & Coloring",
 ];
+
+const ANY_STYLIST = "Any Available Stylist";
 
 const TIME_SLOTS = [
   "10:00 AM",
@@ -43,6 +46,7 @@ const INITIAL_FORM = {
   date: "",
   time: "",
   service: "",
+  stylist: ANY_STYLIST,
   phone: "",
   message: "",
 };
@@ -85,6 +89,11 @@ function Appoint() {
     return Array.from(new Set(merged.map((s) => s.trim()).filter(Boolean)));
   }, [dynamicServices, searchParams]);
 
+  const stylistOptions = useMemo(
+    () => [ANY_STYLIST, ...STYLISTS.map((s) => s.name)],
+    []
+  );
+
   // Load services from backend packages
   useEffect(() => {
     let active = true;
@@ -102,12 +111,17 @@ function Appoint() {
     };
   }, []);
 
-  // Pre-select service from ?service= query parameter
+  // Pre-select service & stylist from query parameters
   useEffect(() => {
-    const selected = searchParams.get("service");
-    if (selected) {
+    const selectedService = searchParams.get("service");
+    const selectedStylist = searchParams.get("stylist");
+    if (selectedService || selectedStylist) {
       setActiveTab("book");
-      setFormData((prev) => ({ ...prev, service: selected }));
+      setFormData((prev) => ({
+        ...prev,
+        ...(selectedService ? { service: selectedService } : {}),
+        ...(selectedStylist ? { stylist: selectedStylist } : {}),
+      }));
     }
   }, [searchParams]);
 
@@ -121,8 +135,8 @@ function Appoint() {
     }
   }, [location.hash]);
 
-  // Fetch booked slots whenever the selected date changes
-  const refreshSlots = async (date) => {
+  // Fetch booked slots whenever date or stylist changes
+  const refreshSlots = useCallback(async (date, stylist) => {
     if (!date) {
       setBookedSlots([]);
       setSlotsError("");
@@ -131,7 +145,7 @@ function Appoint() {
     setLoadingSlots(true);
     setSlotsError("");
     try {
-      const taken = await fetchBookedSlots(date);
+      const taken = await fetchBookedSlots(date, stylist);
       setBookedSlots(taken);
       setFormData((prev) =>
         taken.includes(prev.time) ? { ...prev, time: "" } : prev
@@ -142,11 +156,11 @@ function Appoint() {
     } finally {
       setLoadingSlots(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    refreshSlots(formData.date);
-  }, [formData.date]);
+    refreshSlots(formData.date, formData.stylist);
+  }, [formData.date, formData.stylist, refreshSlots]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -171,6 +185,7 @@ function Appoint() {
       email: formData.email.trim(),
       phone: formData.phone.trim(),
       service: formData.service.trim(),
+      stylist: (formData.stylist || ANY_STYLIST).trim(),
       date: formData.date.trim(),
       time: formData.time.trim(),
       message: formData.message.trim(),
@@ -200,12 +215,16 @@ function Appoint() {
       const response = await createAppointment(trimmed);
       setConfirmation(response.data);
       setLookupQuery(trimmed.email);
-      setFormData({ ...INITIAL_FORM, date: trimmed.date });
-      await refreshSlots(trimmed.date);
+      setFormData({
+        ...INITIAL_FORM,
+        date: trimmed.date,
+        stylist: trimmed.stylist,
+      });
+      await refreshSlots(trimmed.date, trimmed.stylist);
     } catch (err) {
       setSubmitError(err.message || "Failed to book appointment.");
       if (err.status === 409 && trimmed.date) {
-        refreshSlots(trimmed.date);
+        refreshSlots(trimmed.date, trimmed.stylist);
       }
     } finally {
       setSubmitting(false);
@@ -242,7 +261,10 @@ function Appoint() {
     setLookupError("");
     setLookupNotice("");
     try {
-      await cancelAppointment(booking._id, lookupQuery.trim() || booking.bookingCode);
+      await cancelAppointment(
+        booking._id,
+        lookupQuery.trim() || booking.bookingCode
+      );
       setLookupResults((prev) =>
         (prev || []).map((item) =>
           item._id === booking._id ? { ...item, status: "cancelled" } : item
@@ -251,7 +273,7 @@ function Appoint() {
       setConfirmCancelId(null);
       setLookupNotice(`Booking ${booking.bookingCode} has been cancelled.`);
       if (formData.date === booking.date) {
-        refreshSlots(booking.date);
+        refreshSlots(booking.date, formData.stylist);
       }
     } catch (err) {
       setLookupError(err.message || "Could not cancel appointment.");
@@ -268,12 +290,11 @@ function Appoint() {
       <div className="container ftco-relative">
         <div className="row justify-content-center pb-3">
           <div className="col-md-10 heading-section text-center">
-            <span className="subheading">Booking</span>
-            <h2 className="mb-4">Make an Appointment</h2>
+            <span className="subheading">Smart Booking</span>
+            <h2 className="mb-3">Reserve Your Live Slot</h2>
             <p>
-              Your perfect beauty experience is just a click away. Pick a
-              service, select an available time slot, and get instant booking
-              confirmation.
+              Choose your service, preferred stylist, and an open time slot for
+              instant confirmation — or check/cancel an existing booking.
             </p>
           </div>
         </div>
@@ -307,319 +328,359 @@ function Appoint() {
 
         <div className="row justify-content-center">
           <div className="col-md-10">
-            {activeTab === "book" ? (
-              <form className="appointment-form" onSubmit={handleSubmit}>
-                {confirmation && (
-                  <div className="alert alert-success mb-4" role="alert">
-                    <h5 className="alert-heading mb-2">
-                      Appointment Confirmed!
-                    </h5>
-                    <p className="mb-1">
-                      <strong>Reference Code:</strong>{" "}
-                      <span className="font-weight-bold">
-                        {confirmation.bookingCode}
-                      </span>
-                    </p>
-                    <p className="mb-1">
-                      <strong>Service:</strong> {confirmation.service} |{" "}
-                      <strong>Date:</strong> {confirmation.date} |{" "}
-                      <strong>Time:</strong> {confirmation.time}
-                    </p>
-                    <p className="mb-2">
-                      <strong>Status:</strong>{" "}
-                      <span className="text-capitalize">
-                        {confirmation.status}
-                      </span>
-                    </p>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline-success"
-                      onClick={() => {
-                        setActiveTab("lookup");
-                        setLookupResults([confirmation]);
-                      }}
-                    >
-                      View in My Bookings
-                    </button>
-                  </div>
-                )}
+            <div className="hg-booking-shell">
+              {activeTab === "book" ? (
+                <form className="appointment-form" onSubmit={handleSubmit}>
+                  {confirmation && (
+                    <div className="alert alert-success mb-4" role="alert">
+                      <h5 className="alert-heading mb-2">
+                        Appointment Confirmed!
+                      </h5>
+                      <p className="mb-1">
+                        <strong>Reference Code:</strong>{" "}
+                        <span className="font-weight-bold">
+                          {confirmation.bookingCode}
+                        </span>
+                      </p>
+                      <p className="mb-1">
+                        <strong>Service:</strong> {confirmation.service} |{" "}
+                        <strong>Stylist:</strong>{" "}
+                        {confirmation.stylist || ANY_STYLIST}
+                      </p>
+                      <p className="mb-2">
+                        <strong>Date:</strong> {confirmation.date} |{" "}
+                        <strong>Time:</strong> {confirmation.time} |{" "}
+                        <strong>Status:</strong>{" "}
+                        <span className="text-capitalize">
+                          {confirmation.status}
+                        </span>
+                      </p>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-success"
+                        onClick={() => {
+                          setActiveTab("lookup");
+                          setLookupResults([confirmation]);
+                        }}
+                      >
+                        View in My Bookings
+                      </button>
+                    </div>
+                  )}
 
-                {submitError && (
-                  <div className="alert alert-danger mb-4" role="alert">
-                    {submitError}
-                  </div>
-                )}
+                  {submitError && (
+                    <div className="alert alert-danger mb-4" role="alert">
+                      {submitError}
+                    </div>
+                  )}
 
-                <div className="row">
-                  <Input
-                    class="form-control"
-                    id="appointment_name"
-                    phold="Full Name *"
-                    name="name"
-                    value={formData.name}
-                    onChange={handleChange}
-                    required
-                    disabled={submitting}
-                  />
-                  <Input
-                    class="form-control"
-                    id="appointment_email"
-                    type="email"
-                    phold="Email Address *"
-                    name="email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    required
-                    disabled={submitting}
-                  />
-                  <Input
-                    class="form-control"
-                    id="phone"
-                    type="tel"
-                    phold="Phone Number *"
-                    name="phone"
-                    value={formData.phone}
-                    onChange={handleChange}
-                    required
-                    disabled={submitting}
-                  />
-                  <div className="col-sm-6">
-                    <div className="form-group">
-                      <div className="select-wrap">
-                        <div className="icon">
-                          <span className="ion-ios-arrow-down" />
+                  <div className="row">
+                    <Input
+                      class="form-control"
+                      id="appointment_name"
+                      phold="Full Name *"
+                      name="name"
+                      value={formData.name}
+                      onChange={handleChange}
+                      required
+                      disabled={submitting}
+                    />
+                    <Input
+                      class="form-control"
+                      id="appointment_email"
+                      type="email"
+                      phold="Email Address *"
+                      name="email"
+                      value={formData.email}
+                      onChange={handleChange}
+                      required
+                      disabled={submitting}
+                    />
+                    <Input
+                      class="form-control"
+                      id="phone"
+                      type="tel"
+                      phold="Phone Number *"
+                      name="phone"
+                      value={formData.phone}
+                      onChange={handleChange}
+                      required
+                      disabled={submitting}
+                    />
+                    <div className="col-sm-6">
+                      <div className="form-group">
+                        <div className="select-wrap">
+                          <div className="icon">
+                            <span className="ion-ios-arrow-down" />
+                          </div>
+                          <select
+                            name="service"
+                            className="form-control"
+                            value={formData.service}
+                            onChange={handleChange}
+                            required
+                            disabled={submitting}
+                          >
+                            <option value="">Select Service *</option>
+                            {serviceOptions.map((service) => (
+                              <option key={service} value={service}>
+                                {service}
+                              </option>
+                            ))}
+                          </select>
                         </div>
-                        <select
-                          name="service"
+                      </div>
+                    </div>
+                    <div className="col-sm-6">
+                      <div className="form-group">
+                        <div className="select-wrap">
+                          <div className="icon">
+                            <span className="ion-ios-arrow-down" />
+                          </div>
+                          <select
+                            name="stylist"
+                            className="form-control"
+                            value={formData.stylist}
+                            onChange={handleChange}
+                            disabled={submitting}
+                          >
+                            {stylistOptions.map((stylist) => (
+                              <option key={stylist} value={stylist}>
+                                Stylist: {stylist}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="col-sm-6">
+                      <div className="form-group">
+                        <input
+                          type="date"
+                          name="date"
+                          min={today}
                           className="form-control"
-                          value={formData.service}
+                          value={formData.date}
                           onChange={handleChange}
                           required
                           disabled={submitting}
-                        >
-                          <option value="">Select Service *</option>
-                          {serviceOptions.map((service) => (
-                            <option key={service} value={service}>
-                              {service}
-                            </option>
-                          ))}
-                        </select>
+                        />
+                      </div>
+                    </div>
+
+                    <div className="col-md-12 mb-3">
+                      <label className="d-block font-weight-bold mb-2">
+                        Available Time Slots{" "}
+                        {formData.date
+                          ? `for ${formData.date}${
+                              formData.stylist !== ANY_STYLIST
+                                ? ` · ${formData.stylist}`
+                                : ""
+                            }`
+                          : "(pick a date above first)"}
+                      </label>
+                      {loadingSlots && (
+                        <p className="text-muted mb-2">
+                          Checking live availability...
+                        </p>
+                      )}
+                      {slotsError && (
+                        <p className="text-danger mb-2">{slotsError}</p>
+                      )}
+                      <div className="d-flex flex-wrap" style={{ gap: "8px" }}>
+                        {TIME_SLOTS.map((slot) => {
+                          const isBooked = bookedSlots.includes(slot);
+                          const isSelected = formData.time === slot;
+                          return (
+                            <button
+                              key={slot}
+                              type="button"
+                              disabled={
+                                !formData.date || isBooked || submitting
+                              }
+                              onClick={() => handleSlotSelect(slot)}
+                              className={`btn btn-sm hg-slot-btn ${
+                                isSelected
+                                  ? "btn-primary"
+                                  : isBooked
+                                  ? "btn-secondary"
+                                  : "btn-outline-primary"
+                              }`}
+                              style={{
+                                opacity: isBooked ? 0.55 : 1,
+                                cursor:
+                                  !formData.date || isBooked
+                                    ? "not-allowed"
+                                    : "pointer",
+                              }}
+                            >
+                              {slot}
+                              {isBooked ? " (Booked)" : ""}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {formData.time && (
+                        <p className="small mt-2 mb-0 text-success font-weight-bold">
+                          Selected slot: {formData.time}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="col-md-12">
+                      <div className="form-group">
+                        <textarea
+                          name="message"
+                          cols={30}
+                          rows={3}
+                          className="form-control"
+                          placeholder="Styling references, hair goals, or special notes (optional)"
+                          value={formData.message}
+                          onChange={handleChange}
+                          disabled={submitting}
+                        />
                       </div>
                     </div>
                   </div>
-                  <div className="col-sm-6">
-                    <div className="form-group">
-                      <input
-                        type="date"
-                        name="date"
-                        min={today}
-                        className="form-control"
-                        value={formData.date}
-                        onChange={handleChange}
-                        required
-                        disabled={submitting}
-                      />
-                    </div>
-                  </div>
-                  <div className="col-sm-6">
-                    <div className="form-group">
-                      <input
-                        type="text"
-                        name="time"
-                        className="form-control"
-                        placeholder="Select a time slot below *"
-                        value={formData.time}
-                        readOnly
-                        required
-                      />
-                    </div>
-                  </div>
 
-                  <div className="col-md-12 mb-3">
-                    <label className="d-block font-weight-bold mb-2">
-                      Available Time Slots{" "}
-                      {formData.date ? `for ${formData.date}` : "(choose a date first)"}
-                    </label>
-                    {loadingSlots && (
-                      <p className="text-muted mb-2">
-                        Checking live availability...
-                      </p>
-                    )}
-                    {slotsError && (
-                      <p className="text-danger mb-2">{slotsError}</p>
-                    )}
-                    <div className="d-flex flex-wrap" style={{ gap: "8px" }}>
-                      {TIME_SLOTS.map((slot) => {
-                        const isBooked = bookedSlots.includes(slot);
-                        const isSelected = formData.time === slot;
-                        return (
-                          <button
-                            key={slot}
-                            type="button"
-                            disabled={!formData.date || isBooked || submitting}
-                            onClick={() => handleSlotSelect(slot)}
-                            className={`btn btn-sm ${
-                              isSelected
-                                ? "btn-primary"
-                                : isBooked
-                                ? "btn-secondary"
-                                : "btn-outline-primary"
-                            }`}
-                            style={{
-                              opacity: isBooked ? 0.55 : 1,
-                              cursor:
-                                !formData.date || isBooked
-                                  ? "not-allowed"
-                                  : "pointer",
-                            }}
-                          >
-                            {slot}
-                            {isBooked ? " (Booked)" : ""}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="col-md-12">
-                    <div className="form-group">
-                      <textarea
-                        name="message"
-                        cols={30}
-                        rows={4}
-                        className="form-control"
-                        placeholder="Any styling preferences or notes (optional)"
-                        value={formData.message}
-                        onChange={handleChange}
-                        disabled={submitting}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="form-group mb-0">
-                  <button
-                    type="submit"
-                    className="btn btn-primary px-4 py-3"
-                    disabled={submitting}
-                  >
-                    {submitting ? "Booking..." : "Make an Appointment"}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className="appointment-form bg-white p-4 rounded">
-                <h4 className="mb-3">Check or Cancel Your Appointment</h4>
-                <form onSubmit={handleLookup} className="mb-4">
-                  <div className="form-row align-items-center">
-                    <div className="col-sm-8 mb-2 mb-sm-0">
-                      <input
-                        type="text"
-                        className="form-control"
-                        placeholder="Enter email, phone number, or booking code (e.g. HG-1A2B3C)"
-                        value={lookupQuery}
-                        onChange={(e) => setLookupQuery(e.target.value)}
-                      />
-                    </div>
-                    <div className="col-sm-4">
-                      <button
-                        type="submit"
-                        className="btn btn-primary btn-block"
-                        disabled={lookupLoading}
-                      >
-                        {lookupLoading ? "Searching..." : "Find Booking"}
-                      </button>
-                    </div>
+                  <div className="form-group mb-0 d-flex flex-wrap align-items-center" style={{ gap: "12px" }}>
+                    <button
+                      type="submit"
+                      className="btn btn-primary px-4 py-3"
+                      disabled={submitting}
+                    >
+                      {submitting ? "Booking..." : "Confirm Appointment"}
+                    </button>
+                    <span className="small text-muted">
+                      Instant booking code · Free self-cancellation
+                    </span>
                   </div>
                 </form>
-
-                {lookupError && (
-                  <div className="alert alert-danger" role="alert">
-                    {lookupError}
-                  </div>
-                )}
-
-                {lookupNotice && (
-                  <div className="alert alert-info" role="alert">
-                    {lookupNotice}
-                  </div>
-                )}
-
-                {lookupResults && lookupResults.length === 0 && (
-                  <p className="text-muted mb-0">
-                    No appointments found for that email, phone, or booking
-                    code.
-                  </p>
-                )}
-
-                {lookupResults && lookupResults.length > 0 && (
-                  <div className="list-group">
-                    {lookupResults.map((booking) => (
-                      <div
-                        key={booking._id}
-                        className="list-group-item d-flex flex-column flex-md-row justify-content-between align-items-md-center"
-                      >
-                        <div className="mb-2 mb-md-0">
-                          <div className="d-flex align-items-center mb-1" style={{ gap: "8px" }}>
-                            <strong>{booking.bookingCode}</strong>
-                            <span
-                              className={`badge text-capitalize ${
-                                STATUS_BADGE_MAP[booking.status] ||
-                                "badge-light"
-                              }`}
-                            >
-                              {booking.status}
-                            </span>
-                          </div>
-                          <p className="mb-1">
-                            <strong>{booking.service}</strong> — {booking.date}{" "}
-                            at {booking.time}
-                          </p>
-                          <small className="text-muted">
-                            Booked for {booking.name}
-                          </small>
-                        </div>
-
-                        {booking.status !== "cancelled" &&
-                          booking.status !== "completed" && (
-                            <div>
-                              {confirmCancelId === booking._id ? (
-                                <div className="d-flex" style={{ gap: "6px" }}>
-                                  <button
-                                    type="button"
-                                    className="btn btn-sm btn-danger"
-                                    disabled={cancellingId === booking._id}
-                                    onClick={() => handleCancelBooking(booking)}
-                                  >
-                                    {cancellingId === booking._id
-                                      ? "Cancelling..."
-                                      : "Confirm Cancel"}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn-sm btn-outline-secondary"
-                                    onClick={() => setConfirmCancelId(null)}
-                                  >
-                                    Keep
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="btn btn-sm btn-outline-danger"
-                                  onClick={() => setConfirmCancelId(booking._id)}
-                                >
-                                  Cancel Booking
-                                </button>
-                              )}
-                            </div>
-                          )}
+              ) : (
+                <div className="appointment-form">
+                  <h4 className="mb-3">Check or Cancel Your Appointment</h4>
+                  <form onSubmit={handleLookup} className="mb-4">
+                    <div className="form-row align-items-center">
+                      <div className="col-sm-8 mb-2 mb-sm-0">
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="Enter email, phone number, or booking code (e.g. HG-1A2B3C)"
+                          value={lookupQuery}
+                          onChange={(e) => setLookupQuery(e.target.value)}
+                        />
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+                      <div className="col-sm-4">
+                        <button
+                          type="submit"
+                          className="btn btn-primary btn-block"
+                          disabled={lookupLoading}
+                        >
+                          {lookupLoading ? "Searching..." : "Find Booking"}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+
+                  {lookupError && (
+                    <div className="alert alert-danger" role="alert">
+                      {lookupError}
+                    </div>
+                  )}
+
+                  {lookupNotice && (
+                    <div className="alert alert-info" role="alert">
+                      {lookupNotice}
+                    </div>
+                  )}
+
+                  {lookupResults && lookupResults.length === 0 && (
+                    <p className="text-muted mb-0">
+                      No appointments found for that email, phone, or booking
+                      code.
+                    </p>
+                  )}
+
+                  {lookupResults && lookupResults.length > 0 && (
+                    <div className="list-group">
+                      {lookupResults.map((booking) => (
+                        <div
+                          key={booking._id}
+                          className="list-group-item d-flex flex-column flex-md-row justify-content-between align-items-md-center"
+                        >
+                          <div className="mb-2 mb-md-0">
+                            <div
+                              className="d-flex align-items-center mb-1"
+                              style={{ gap: "8px" }}
+                            >
+                              <strong>{booking.bookingCode}</strong>
+                              <span
+                                className={`badge text-capitalize ${
+                                  STATUS_BADGE_MAP[booking.status] ||
+                                  "badge-light"
+                                }`}
+                              >
+                                {booking.status}
+                              </span>
+                            </div>
+                            <p className="mb-1">
+                              <strong>{booking.service}</strong> with{" "}
+                              <strong>{booking.stylist || ANY_STYLIST}</strong>{" "}
+                              — {booking.date} at {booking.time}
+                            </p>
+                            <small className="text-muted">
+                              Booked for {booking.name}
+                            </small>
+                          </div>
+
+                          {booking.status !== "cancelled" &&
+                            booking.status !== "completed" && (
+                              <div>
+                                {confirmCancelId === booking._id ? (
+                                  <div
+                                    className="d-flex"
+                                    style={{ gap: "6px" }}
+                                  >
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-danger"
+                                      disabled={cancellingId === booking._id}
+                                      onClick={() =>
+                                        handleCancelBooking(booking)
+                                      }
+                                    >
+                                      {cancellingId === booking._id
+                                        ? "Cancelling..."
+                                        : "Confirm Cancel"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-outline-secondary"
+                                      onClick={() => setConfirmCancelId(null)}
+                                    >
+                                      Keep
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline-danger"
+                                    onClick={() =>
+                                      setConfirmCancelId(booking._id)
+                                    }
+                                  >
+                                    Cancel Booking
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>

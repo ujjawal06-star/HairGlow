@@ -3,14 +3,15 @@ const API_BASE_URL = (
 ).replace(/\/+$/, "");
 
 async function apiRequest(path, options = {}) {
+  const { headers, ...restOptions } = options;
   let response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
+      ...restOptions,
       headers: {
         "Content-Type": "application/json",
-        ...(options.headers || {}),
+        ...(headers || {}),
       },
-      ...options,
     });
   } catch {
     throw new Error(
@@ -37,15 +38,20 @@ async function apiRequest(path, options = {}) {
   return payload;
 }
 
+const authHeader = (token) => ({
+  Authorization: `Bearer ${token}`,
+});
+
+// Public endpoints
 export async function fetchProducts() {
   const result = await apiRequest("/admin/product-get-all");
   return Array.isArray(result?.data) ? result.data : [];
 }
 
-export async function fetchBookedSlots(date) {
-  const result = await apiRequest(
-    `/admin/appoint/slots?date=${encodeURIComponent(date)}`
-  );
+export async function fetchBookedSlots(date, stylist = "") {
+  const params = new URLSearchParams({ date });
+  if (stylist) params.set("stylist", stylist);
+  const result = await apiRequest(`/admin/appoint/slots?${params.toString()}`);
   return Array.isArray(result?.data?.bookedSlots)
     ? result.data.bookedSlots
     : [];
@@ -69,6 +75,72 @@ export async function cancelAppointment(id, contact) {
   return apiRequest(`/admin/appoint/${encodeURIComponent(id)}/cancel`, {
     method: "PATCH",
     body: JSON.stringify({ contact }),
+  });
+}
+
+// Admin authentication
+export async function adminLogin(username, password) {
+  return apiRequest("/admin/login", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export async function fetchAdminMe(token) {
+  return apiRequest("/admin/me", {
+    headers: authHeader(token),
+  });
+}
+
+// Protected admin appointment endpoints
+export async function fetchAllAppointments(token, filters = {}) {
+  const params = new URLSearchParams();
+  if (filters.date) params.set("date", filters.date);
+  if (filters.status) params.set("status", filters.status);
+  if (filters.stylist) params.set("stylist", filters.stylist);
+  if (filters.search) params.set("search", filters.search);
+  const qs = params.toString();
+  return apiRequest(`/admin/appoint-get-all${qs ? `?${qs}` : ""}`, {
+    headers: authHeader(token),
+  });
+}
+
+export async function updateAppointmentStatus(token, id, status) {
+  return apiRequest(`/admin/appoint/${encodeURIComponent(id)}/status`, {
+    method: "PATCH",
+    headers: authHeader(token),
+    body: JSON.stringify({ status }),
+  });
+}
+
+export async function deleteAppointment(token, id) {
+  return apiRequest(`/admin/appoint/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: authHeader(token),
+  });
+}
+
+// Protected admin pricing package endpoints
+export async function createProduct(token, payload) {
+  return apiRequest("/admin/product-create", {
+    method: "POST",
+    headers: authHeader(token),
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateProduct(token, id, payload) {
+  return apiRequest(`/admin/product-update?id=${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: authHeader(token),
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteProduct(token, id) {
+  return apiRequest(`/admin/product-delete-one?id=${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: authHeader(token),
   });
 }
 
