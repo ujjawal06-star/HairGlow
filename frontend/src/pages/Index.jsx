@@ -5,6 +5,7 @@ import Footer from "../components/Footer";
 import HowItWorks from "../components/HowItWorks";
 import Hair from "../components/Hair";
 import GlowQuiz from "../components/GlowQuiz";
+import FaceShapeStudio from "../components/FaceShapeStudio";
 import Menu from "../components/Menu";
 import Price from "../components/Price";
 import Artist from "../components/Artist";
@@ -98,6 +99,9 @@ function Index() {
 
       {/* 3. Signature USP: Interactive 30-second recommender */}
       <GlowQuiz />
+
+      {/* 3b. Privacy-first camera studio (foundation for MediaPipe face-shape AI) */}
+      <FaceShapeStudio />
 
       {/* 4. Services menu (clickable straight to booking) */}
       <Menu />

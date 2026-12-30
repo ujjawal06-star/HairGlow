@@ -144,6 +144,17 @@ function GlowQuiz() {
                 >
                   Book This Match →
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const el = document.getElementById("face-studio");
+                    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                  className="btn btn-sm btn-link btn-block mt-2"
+                  style={{ color: "#e2c598", textDecoration: "none" }}
+                >
+                  Or open Face-Shape Camera Studio →
+                </button>
               </div>
             </div>
           </div>
